@@ -1,193 +1,154 @@
--- Impressoras 360
--- Modelo lógico do Laboratório de Prototipagem e Impressão 3D
--- Compatibilidade: MySQL 8.0.16+ (CHECK constraints são aplicadas)
---
--- Execute este arquivo uma vez em um cliente MySQL, por exemplo MySQL Workbench.
--- A interface do protótipo usa dados de demonstração no navegador; ela não se
--- conecta a este banco.
 
-CREATE DATABASE IF NOT EXISTS impressoras360
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE IF NOT EXISTS laboratorio;
+USE laboratorio;
 
-USE impressoras360;
+-- Tabela Cliente
+CREATE TABLE clientes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nome VARCHAR(64) NOT NULL,
+    email VARCHAR(64) NOT NULL UNIQUE,
+    telefone VARCHAR(16) NOT NULL,
+    categoria VARCHAR(15) NOT NULL
+);
 
-CREATE TABLE IF NOT EXISTS usuarios (
-  id_usuario INT NOT NULL AUTO_INCREMENT,
-  nome_completo VARCHAR(150) NOT NULL,
-  email VARCHAR(254) NOT NULL,
-  telefone VARCHAR(25) NOT NULL,
-  categoria ENUM('Aluno', 'Professor', 'Cliente Externo') NOT NULL,
-  PRIMARY KEY (id_usuario),
-  UNIQUE KEY uq_usuarios_email (email)
-) ENGINE = InnoDB;
+-- Tabela Máquinas
+CREATE TABLE maquinas (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    marca VARCHAR(64) NOT NULL,
+    modelo VARCHAR(64) NOT NULL,
+    tecnologia_impressao VARCHAR(20) NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 
+);
 
-CREATE TABLE IF NOT EXISTS maquinas (
-  numero_patrimonio VARCHAR(50) NOT NULL,
-  marca VARCHAR(80) NOT NULL,
-  modelo VARCHAR(100) NOT NULL,
-  tecnologia VARCHAR(40) NOT NULL,
-  status_operacional ENUM(
-    'Disponível',
-    'Em Manutenção',
-    'Operando',
-    'Inativa'
-  ) NOT NULL,
-  PRIMARY KEY (numero_patrimonio)
-) ENGINE = InnoDB;
+-- Tabela Materiais
+CREATE TABLE materiais (
+    codigo_material INT AUTO_INCREMENT PRIMARY KEY,
+    tipo_polimero VARCHAR(50) NOT NULL,
+    cor_predominante VARCHAR(15) NOT NULL,
+    quantidade_atual INT NOT NULL,
+    unidade_medida VARCHAR(5) NOT NULL
+);
 
-CREATE TABLE IF NOT EXISTS materiais (
-  id_material INT NOT NULL AUTO_INCREMENT,
-  tipo_polimero VARCHAR(60) NOT NULL,
-  cor VARCHAR(50) NOT NULL,
-  quantidade_estoque DECIMAL(12, 3) NOT NULL,
-  unidade_medida ENUM('g', 'mL') NOT NULL,
-  PRIMARY KEY (id_material),
-  CONSTRAINT chk_materiais_quantidade_nao_negativa
-    CHECK (quantidade_estoque >= 0)
-) ENGINE = InnoDB;
+-- Tabela Pedidos
+CREATE TABLE pedidos (
+    id_pedido INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente INT NOT NULL,
+    id_maquina INT NOT NULL,
+    codigo_material INT NULL,
+    data_solicitacao DATE,
+    nome_arquivo VARCHAR(255) NOT NULL,
+    tempo_estimado_minutos INT NOT NULL CHECK (tempo_estimado_minutos > 0),
+    peso_estimado DECIMAL(10,2) NOT NULL CHECK (peso_estimado > 0),
+    status_pedido VARCHAR(30) NOT NULL,
+    CONSTRAINT fk_pedido_cliente FOREIGN KEY (id_cliente) REFERENCES cliente(id),
+    CONSTRAINT fk_pedido_maquina FOREIGN KEY (id_maquina) REFERENCES maquinas(id),
+    CONSTRAINT fk_pedido_material FOREIGN KEY (codigo_material) REFERENCES materiais(codigo_material)
+);
 
-CREATE TABLE IF NOT EXISTS pedidos (
-  id_pedido INT NOT NULL AUTO_INCREMENT,
-  id_usuario INT NOT NULL,
-  data_solicitacao DATETIME NOT NULL,
-  nome_arquivo_3d VARCHAR(255) NOT NULL,
-  tempo_estimado_minutos INT NOT NULL,
-  peso_estimado_gramas DECIMAL(12, 3) NOT NULL,
-  status_pedido ENUM(
-    'Na Fila',
-    'Imprimindo',
-    'Concluído',
-    'Falhou',
-    'Cancelado'
-  ) NOT NULL,
-  numero_patrimonio VARCHAR(50) NULL,
-  id_material INT NULL,
+-- Tabela Manutenções
+CREATE TABLE manutencoes (
+    id_manutencao INT AUTO_INCREMENT PRIMARY KEY,
+    id_maquina INT NOT NULL,
+    data_manutencao DATE NOT NULL,
+    descricao_servico TEXT NOT NULL,
+    custo DECIMAL(10,2) NOT NULL CHECK (custo >= 0),
+    tipo_manutencao VARCHAR NOT NULL,
+    CONSTRAINT fk_manutencao_maquina FOREIGN KEY (id_maquina) REFERENCES maquinas(id)
+);
 
-  -- Valor derivado para que apenas um pedido em execução use cada máquina.
-  -- Para outros estados, NULL permite manter o histórico de vários pedidos.
-  numero_patrimonio_em_execucao VARCHAR(50)
-    GENERATED ALWAYS AS (
-      CASE
-        WHEN status_pedido = 'Imprimindo' THEN numero_patrimonio
-        ELSE NULL
-      END
-    ) STORED,
+USE laboratorio;
 
-  PRIMARY KEY (id_pedido),
-  UNIQUE KEY uq_pedidos_maquina_em_execucao (numero_patrimonio_em_execucao),
-  KEY idx_pedidos_usuario_data (id_usuario, data_solicitacao),
-  KEY idx_pedidos_status_data (status_pedido, data_solicitacao),
-  KEY idx_pedidos_material (id_material),
-  CONSTRAINT chk_pedidos_tempo_positivo
-    CHECK (tempo_estimado_minutos > 0),
-  CONSTRAINT chk_pedidos_peso_estimado_positivo
-    CHECK (peso_estimado_gramas > 0),
-  CONSTRAINT chk_pedidos_alocacao_ao_imprimir
-    CHECK (
-      status_pedido <> 'Imprimindo'
-      OR (numero_patrimonio IS NOT NULL AND id_material IS NOT NULL)
-    ),
-  CONSTRAINT fk_pedidos_usuario
-    FOREIGN KEY (id_usuario)
-    REFERENCES usuarios (id_usuario)
-    ON UPDATE CASCADE
-    ON DELETE RESTRICT,
-  CONSTRAINT fk_pedidos_maquina
-    FOREIGN KEY (numero_patrimonio)
-    REFERENCES maquinas (numero_patrimonio)
-    ON UPDATE CASCADE
-    ON DELETE RESTRICT,
-  CONSTRAINT fk_pedidos_material
-    FOREIGN KEY (id_material)
-    REFERENCES materiais (id_material)
-    ON UPDATE CASCADE
-    ON DELETE RESTRICT
-) ENGINE = InnoDB;
+-- 1. Inserção de 5 Clientes
+INSERT INTO clientes (nome, email, telefone, categoria) VALUES
+('Ana Clara Souza', 'ana.souza@aluno.edu.br', '(21) 99111-2222', 'Aluno'),
+('Carlos Eduardo Lima', 'carlos.lima@aluno.edu.br', '(21) 99222-3333', 'Aluno'),
+('Prof. Dr. Marcos Pereira', 'marcos.pereira@prof.edu.br', '(21) 99333-4444', 'Professor'),
+('Juliana Mendes', 'juliana.mendes@empresa.com', '(21) 99444-5555', 'Cliente Externo'),
+('Lucas Rocha', 'lucas.rocha@aluno.edu.br', '(21) 99555-6666', 'Aluno');
 
-CREATE TABLE IF NOT EXISTS manutencoes (
-  id_manutencao INT NOT NULL AUTO_INCREMENT,
-  numero_patrimonio VARCHAR(50) NOT NULL,
-  data_manutencao DATETIME NOT NULL,
-  tipo_manutencao ENUM('Preventiva', 'Corretiva') NOT NULL,
-  descricao_servico TEXT NOT NULL,
-  custo DECIMAL(12, 2) NOT NULL,
-  PRIMARY KEY (id_manutencao),
-  KEY idx_manutencoes_maquina_data (numero_patrimonio, data_manutencao),
-  CONSTRAINT chk_manutencoes_custo_nao_negativo
-    CHECK (custo >= 0),
-  CONSTRAINT fk_manutencoes_maquina
-    FOREIGN KEY (numero_patrimonio)
-    REFERENCES maquinas (numero_patrimonio)
-    ON UPDATE CASCADE
-    ON DELETE RESTRICT
-) ENGINE = InnoDB;
+-- 2. Inserção de 3 Máquinas (IDs gerados automaticamente: 1, 2 e 3)
+INSERT INTO maquinas (marca, modelo, tecnologia_impressao, status) VALUES
+('Creality', 'Ender 3 V2', 'FDM', 'Operando'),
+('Bambu Lab', 'X1 Carbon', 'FDM', 'Operando'),
+('Anycubic', 'Photon Mono X', 'SLA/Resina', 'Disponível');
 
--- Impede iniciar uma impressão em máquina em manutenção ou inativa.
-DELIMITER $$
+-- 3. Inserção de 5 Tipos de Materiais (respeitando VARCHAR(15) e VARCHAR(5))
+INSERT INTO materiais (tipo_polimero, cor_predominante, quantidade_atual, unidade_medida) VALUES
+('PLA', 'Preto', 1500, 'g'),
+('PLA', 'Branco', 850, 'g'),
+('ABS', 'Vermelho', 1200, 'g'),
+('PETG', 'Azul', 2000, 'g'),
+('Resina Padrão', 'Cinza', 5000, 'ml');
 
-CREATE TRIGGER trg_pedidos_validar_maquina_insert
-BEFORE INSERT ON pedidos
-FOR EACH ROW
-BEGIN
-  DECLARE v_status_operacional VARCHAR(40);
+-- 4. Inserção de 10 Pedidos de Impressão (com id_maquina obrigatório e data DATE)
+INSERT INTO pedidos (id_cliente, id_maquina, codigo_material, data_solicitacao, nome_arquivo, tempo_estimado_minutos, peso_estimado, status_pedido) VALUES
+(1, 1, 1, '2026-11-01', 'suporte_celular.stl', 120, 45.00, 'Na Fila'),
+(2, 2, 3, '2026-11-01', 'engrenagem_v1.stl', 180, 70.00, 'Na Fila'),
+(3, 1, 1, '2026-11-02', 'prototipo_protese.stl', 240, 110.00, 'Imprimindo'),
+(4, 2, 4, '2026-11-02', 'carcaca_sensor.stl', 300, 150.00, 'Imprimindo'),
+(1, 1, 2, '2026-10-28', 'chaveiro_turma.stl', 60, 15.00, 'Concluído'),
+(5, 3, 5, '2026-10-29', 'miniatura_mini.stl', 150, 40.00, 'Concluído'),
+(2, 2, 3, '2026-10-30', 'suporte_placa.stl', 90, 35.00, 'Falhou'),
+(3, 1, 2, '2026-11-03', 'caixa_eletronica.stl', 210, 95.00, 'Na Fila'),
+(4, 3, 5, '2026-10-31', 'prototipo_dental.stl', 180, 50.00, 'Cancelado'),
+(5, 1, 1, '2026-11-01', 'braco_robotico.stl', 360, 220.00, 'Concluído');
 
-  IF NEW.status_pedido = 'Imprimindo' THEN
-    SELECT status_operacional
-      INTO v_status_operacional
-      FROM maquinas
-     WHERE numero_patrimonio = NEW.numero_patrimonio;
+-- 5. Inserção de 2 Manutenções
+INSERT INTO manutencoes (id_maquina, data_manutencao, descricao_servico, custo, tipo_manutencao) VALUES
+(1, '2026-10-15', 'Troca de bico extrusor 0.4mm e nivelamento da mesa.', 45.00, 'Preventiva'),
+(3, '2026-10-20', 'Substituição do filme FEP do tanque de resina.', 120.00, 'Corretiva');
+USE laboratorio;
 
-    IF v_status_operacional IN ('Em Manutenção', 'Inativa') THEN
-      SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Não é possível iniciar impressão nesta máquina.';
-    END IF;
-  END IF;
-END$$
+-- 1. Quais são todos os pedidos que estão atualmente com o status "Na Fila"?
+SELECT 
+    id_pedido,
+    id_cliente,
+    id_maquina,
+    nome_arquivo,
+    data_solicitacao,
+    tempo_estimado_minutos,
+    status_pedido
+FROM pedidos
+WHERE status_pedido = 'Na Fila';
 
-CREATE TRIGGER trg_pedidos_validar_maquina_update
-BEFORE UPDATE ON pedidos
-FOR EACH ROW
-BEGIN
-  DECLARE v_status_operacional VARCHAR(40);
+-- 2. Qual é a quantidade total em estoque do material do tipo "PLA"? (Utilizar SUM)
+SELECT 
+    tipo_polimero,
+    SUM(quantidade_atual) AS total_estoque,
+    unidade_medida
+FROM materiais
+WHERE tipo_polimero = 'PLA'
+GROUP BY tipo_polimero, unidade_medida;
 
-  IF NEW.status_pedido = 'Imprimindo' THEN
-    SELECT status_operacional
-      INTO v_status_operacional
-      FROM maquinas
-     WHERE numero_patrimonio = NEW.numero_patrimonio;
+-- 3. Quais pedidos foram realizados por usuários da categoria "Aluno"? (JOIN entre clientes e pedidos)
+SELECT 
+    p.id_pedido,
+    c.nome AS nome_cliente,
+    c.categoria,
+    p.nome_arquivo,
+    p.data_solicitacao,
+    p.status_pedido
+FROM pedidos p
+INNER JOIN clientes c ON p.id_cliente = c.id
+WHERE c.categoria = 'Aluno';
 
-    IF v_status_operacional IN ('Em Manutenção', 'Inativa') THEN
-      SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Não é possível iniciar impressão nesta máquina.';
-    END IF;
-  END IF;
-END$$
+-- 4. Relatório que mostra o nome do usuário, o nome do arquivo impresso, a marca da impressora utilizada e a cor do material gasto (Múltiplos JOINs)
+SELECT 
+    c.nome AS nome_cliente,
+    p.nome_arquivo AS arquivo_impresso,
+    m.marca AS marca_impressora,
+    mat.cor_predominante AS cor_material
+FROM pedidos p
+INNER JOIN clientes c ON p.id_cliente = c.id
+INNER JOIN maquinas m ON p.id_maquina = m.id
+LEFT JOIN materiais mat ON p.codigo_material = mat.codigo_material;
 
--- Evita tornar indisponível uma máquina que ainda possui pedido em execução.
-CREATE TRIGGER trg_maquinas_validar_status_update
-BEFORE UPDATE ON maquinas
-FOR EACH ROW
-BEGIN
-  DECLARE v_pedidos_em_execucao INT DEFAULT 0;
-
-  IF NEW.status_operacional IN ('Em Manutenção', 'Inativa') THEN
-    SELECT COUNT(*)
-      INTO v_pedidos_em_execucao
-      FROM pedidos
-     WHERE numero_patrimonio = OLD.numero_patrimonio
-       AND status_pedido = 'Imprimindo';
-
-    IF v_pedidos_em_execucao > 0 THEN
-      SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT =
-          'Finalize ou interrompa o pedido antes de bloquear esta máquina.';
-    END IF;
-  END IF;
-END$$
-
-DELIMITER ;
-
--- Observação: peso_estimado_gramas é uma estimativa, não o consumo real.
--- O estoque não é abatido automaticamente; o registro de consumo e conversão
--- entre gramas e mililitros não fazem parte do modelo atual.
+-- 5. Qual é o tempo total estimado de impressão alocado para cada máquina no momento? (GROUP BY por máquina)
+SELECT 
+    m.id AS id_maquina,
+    m.marca,
+    m.modelo,
+    SUM(p.tempo_estimado_minutos) AS tempo_total_minutos
+FROM pedidos p
+INNER JOIN maquinas m ON p.id_maquina = m.id
+GROUP BY m.id, m.marca, m.modelo;
